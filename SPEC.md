@@ -223,9 +223,10 @@ P = (T 年間生存したシミュレーション数) / N_SIMS
 | P(i+), P(i−) | Iota |
 | P(W+,T+), P(W+,T−), P(W−,T+), P(W−,T−) | Charm |
 | P(W+,σ+), P(W+,σ−), P(W−,σ+), P(W−,σ−) | Vanna |
-| P(W+1000万), P(σ+3%), P(C+手取5万) | Practical Examples（直接計算） |
+| P(W+1000万), P(σ+3%), P(C+6万gross相当) | Practical Examples（直接計算） |
 
-合計: **19 評価点** × N_SIMS シミュレーション（CRN で同一乱数を使用）。
+合計: **24 fn() 呼び出し**（通常時）× N_SIMS シミュレーション（CRN で同一乱数を使用）。  
+注: P(W+1000万) は P(W+) と同一評価点の重複呼び出し（dW=1e7 で一致）。T が境界値（T+1 > MAX_T または T−1 < 1）の場合は対応する T 関係の評価点が p_base に代替される。
 
 ---
 
@@ -265,11 +266,13 @@ P = (T 年間生存したシミュレーション数) / N_SIMS
 |---|---|
 | 資産 +1000万 で？ | P(W₀+1e7) − P(W₀) 直接 MC |
 | ボラ +3% で？ | P(σ+0.03) − P(σ) 直接 MC |
-| 月支出 +5万（手取り）で？ | P(C + 60000×12/(1−0.20315)) − P(C) 直接 MC |
+| 月支出 +5万（手取り）で？ | P(C + **60,000**×12/(1−0.20315)) − P(C) 直接 MC |
 | ボラ+3% を Δ で補う必要資産 | −Vega × 0.03 / Delta |
-| 月+5万 を Δ で補う必要資産 | −Kappa × ΔC_annual / Delta |
+| 月+5万 を Δ で補う必要資産 | −Kappa × **60,000**×12/(1−0.20315) / Delta |
 
-「補う必要資産」は線形近似（Delta ヘッジ）。Delta ≈ 0 の場合は `N/A` 表示。
+> ⚠ **実装上の注意**: UI ラベルは「+5万」だが、コード（`fire_greeks_v2.html:901`, `:1485`）は 60,000 円（6万）ベースで計算している（表示ラベルと実装値の不一致）。
+
+「補う必要資産」（Practical Examples）は線形近似（Delta ヘッジ）。Delta ≈ 0 の場合は `N/A` 表示。
 
 ---
 
@@ -399,7 +402,8 @@ hedgeYen = −dP / Delta   （Δ ≠ 0 の場合）
 | Path Distribution | `min(N_SIMS, 2000)` パスのみサンプリング |
 | 支出スライダー | 内部の年間支出は `C_monthly × 12 / (1 − 0.20315)` に変換（税込み逆算） |
 | 確率の境界 | `impliedEstimate = clamp(marketProb + surprise, 0.01, 0.99)` |
-| Delta ≈ 0 時 | Polymarket hedge 計算 / Practical Examples の「補う資産」を `N/A` 表示 |
+| Delta ≈ 0 時（Practical Examples） | 「ボラ+3%を補う必要資産」「月+5万を補う必要資産」を `N/A` 表示（`g.delta > 1e-12` でガード） |
+| Delta ≈ 0 時（Polymarket hedge） | `hedgeYen` は 0 のまま → `+0万` / `+0.00億` 表示（N/A にはならない） |
 | W₀ 変動時（% モード） | 現金額 = W₀ × ratio が連動して変化 |
 | W₀ 変動時（円固定モード） | `cash > W₀` になる場合は cash をクランプ |
 

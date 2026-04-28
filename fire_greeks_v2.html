@@ -1,0 +1,1976 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FIRE Greeks Terminal v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700;800&family=Major+Mono+Display&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg-0: #0a0e0c; --bg-1: #0f1614; --bg-2: #151e1b; --bg-3: #1c2825;
+  --line: #2a3a36;
+  --text-0: #e8f0ec; --text-1: #a8b8b2; --text-2: #6a7873; --text-3: #3a4844;
+  --green: #00ff9d; --green-dim: #00b870;
+  --red: #ff3860; --red-dim: #c01840;
+  --amber: #ffb648; --amber-dim: #c08818;
+  --cyan: #00d8ff; --cyan-dim: #0090b0;
+  --magenta: #ff00aa; --purple: #b048ff;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg-0); color: var(--text-0);
+  font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 1.4;
+  padding: 12px; min-height: 100vh;
+  background-image:
+    radial-gradient(circle at 20% 0%, rgba(0,255,157,0.03) 0%, transparent 50%),
+    radial-gradient(circle at 80% 100%, rgba(0,216,255,0.02) 0%, transparent 50%);
+}
+body::before {
+  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 1000;
+  background: repeating-linear-gradient(0deg, transparent 0, rgba(0,255,157,0.012) 1px, transparent 2px, transparent 4px);
+}
+.terminal { max-width: 1700px; margin: 0 auto; }
+
+/* ====== HEADER ====== */
+.header {
+  display: flex; justify-content: space-between; align-items: flex-end;
+  border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 12px;
+}
+.header h1 {
+  font-family: 'Major Mono Display', monospace; font-weight: 400;
+  font-size: 26px; letter-spacing: 0.05em; color: var(--green);
+  text-shadow: 0 0 20px rgba(0,255,157,0.3);
+}
+.header h1 .accent { color: var(--text-0); }
+.header h1 .ver { color: var(--magenta); font-size: 14px; }
+.header .meta {
+  display: flex; gap: 18px; font-size: 10px; color: var(--text-2);
+  text-transform: uppercase; letter-spacing: 0.1em;
+}
+.header .meta b { color: var(--green); }
+.live-dot {
+  display: inline-block; width: 7px; height: 7px;
+  background: var(--green); border-radius: 50%; margin-right: 6px;
+  animation: pulse 2s infinite; box-shadow: 0 0 6px var(--green);
+}
+.live-dot.computing { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+/* ====== LAYOUT ====== */
+.grid {
+  display: grid;
+  grid-template-columns: 290px 1fr 360px;
+  gap: 10px;
+}
+@media (max-width: 1300px) { .grid { grid-template-columns: 1fr; } }
+
+.panel {
+  background: var(--bg-1); border: 1px solid var(--line);
+  padding: 12px; position: relative;
+}
+.panel-title {
+  font-size: 9px; font-weight: 600; letter-spacing: 0.15em;
+  color: var(--text-2); text-transform: uppercase;
+  margin-bottom: 10px; padding-bottom: 6px;
+  border-bottom: 1px dashed var(--line);
+  display: flex; justify-content: space-between; align-items: center;
+}
+.panel-title .badge {
+  background: var(--bg-3); color: var(--green);
+  padding: 2px 6px; font-size: 8px; border: 1px solid var(--green-dim);
+}
+
+/* ====== CONTROLS ====== */
+.control-group { margin-bottom: 12px; }
+.control-group label {
+  display: flex; justify-content: space-between;
+  font-size: 10px; color: var(--text-1); margin-bottom: 3px;
+  text-transform: uppercase; letter-spacing: 0.05em;
+}
+.control-group label .value { color: var(--green); font-weight: 600; font-variant-numeric: tabular-nums; }
+input[type="range"] {
+  -webkit-appearance: none; width: 100%; height: 2px;
+  background: var(--bg-3); outline: none; margin-bottom: 3px;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 12px; height: 12px;
+  background: var(--green); border: 2px solid var(--bg-0);
+  cursor: pointer; box-shadow: 0 0 6px rgba(0,255,157,0.5);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 12px; height: 12px; background: var(--green); border: 2px solid var(--bg-0);
+  cursor: pointer; box-shadow: 0 0 6px rgba(0,255,157,0.5);
+}
+.range-bounds {
+  display: flex; justify-content: space-between;
+  font-size: 8px; color: var(--text-3); font-variant-numeric: tabular-nums;
+}
+.preset-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 10px; }
+.preset-btn {
+  background: var(--bg-2); border: 1px solid var(--line);
+  color: var(--text-1); padding: 5px 4px;
+  font-family: inherit; font-size: 10px; cursor: pointer;
+  letter-spacing: 0.05em; transition: all 0.15s;
+}
+.preset-btn:hover { border-color: var(--green-dim); color: var(--green); background: var(--bg-3); }
+.preset-btn.active { border-color: var(--green); color: var(--green); background: rgba(0,255,157,0.1); }
+
+/* ====== TOGGLES ====== */
+.toggle-row {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  margin-bottom: 10px;
+}
+.toggle {
+  background: var(--bg-2); border: 1px solid var(--line);
+  padding: 6px 8px; cursor: pointer; transition: all 0.15s;
+  font-size: 10px; color: var(--text-1);
+  display: flex; align-items: center; gap: 6px;
+}
+.toggle:hover { border-color: var(--cyan-dim); color: var(--cyan); }
+.toggle.on { border-color: var(--cyan); color: var(--cyan); background: rgba(0,216,255,0.08); }
+.toggle .dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--text-3); transition: all 0.15s;
+}
+.toggle.on .dot { background: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
+
+/* ====== SUCCESS DISPLAY ====== */
+.success-display {
+  text-align: center; padding: 6px 0 14px;
+  border-bottom: 1px solid var(--line); margin-bottom: 12px;
+}
+.success-display .label {
+  font-size: 9px; color: var(--text-2); letter-spacing: 0.2em;
+  text-transform: uppercase; margin-bottom: 6px;
+}
+.success-display .pct {
+  font-family: 'Major Mono Display', monospace;
+  font-size: 56px; font-weight: 400; line-height: 1;
+  font-variant-numeric: tabular-nums; letter-spacing: -0.02em;
+}
+.success-display .pct.zone-safe { color: var(--green); text-shadow: 0 0 30px rgba(0,255,157,0.4); }
+.success-display .pct.zone-warn { color: var(--amber); text-shadow: 0 0 30px rgba(255,182,72,0.4); }
+.success-display .pct.zone-danger { color: var(--red); text-shadow: 0 0 30px rgba(255,56,96,0.4); }
+.zone-tag {
+  display: inline-block; margin-top: 6px;
+  padding: 3px 10px; font-size: 9px; letter-spacing: 0.2em;
+  text-transform: uppercase; border: 1px solid;
+}
+.zone-tag.zone-safe { color: var(--green); border-color: var(--green-dim); }
+.zone-tag.zone-warn { color: var(--amber); border-color: var(--amber-dim); }
+.zone-tag.zone-danger { color: var(--red); border-color: var(--red-dim); }
+
+/* ====== GREEKS GRID ====== */
+.greeks-grid {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
+}
+.greek-card {
+  background: var(--bg-2); border-left: 2px solid var(--text-3);
+  padding: 8px 10px; position: relative; transition: all 0.2s;
+}
+.greek-card.positive { border-left-color: var(--green); }
+.greek-card.negative { border-left-color: var(--red); }
+.greek-card.cross { border-left-color: var(--purple); }
+.greek-card .symbol {
+  display: flex; justify-content: space-between; align-items: baseline;
+  margin-bottom: 2px;
+}
+.greek-card .greek-name {
+  font-size: 10px; color: var(--text-1);
+  letter-spacing: 0.1em; text-transform: uppercase;
+}
+.greek-card .greek-letter {
+  font-family: 'Major Mono Display', monospace;
+  font-size: 18px; color: var(--cyan); line-height: 1;
+}
+.greek-card.cross .greek-letter { color: var(--purple); }
+.greek-card .greek-value {
+  font-size: 16px; font-weight: 600;
+  font-variant-numeric: tabular-nums; margin: 3px 0;
+}
+.greek-card.positive .greek-value { color: var(--green); }
+.greek-card.negative .greek-value { color: var(--red); }
+.greek-card.cross.positive .greek-value { color: var(--purple); }
+.greek-card.cross.negative .greek-value { color: #ff80c0; }
+.greek-card .greek-desc { font-size: 9px; color: var(--text-2); line-height: 1.3; }
+.greek-card .greek-formula {
+  font-family: 'JetBrains Mono', monospace; font-size: 8px;
+  color: var(--text-3); font-style: italic; margin-top: 2px;
+}
+
+/* ====== CHARTS ====== */
+.chart-tabs { display: flex; gap: 0; margin: 12px 0 6px; border-bottom: 1px solid var(--line); }
+.chart-tab {
+  background: transparent; border: none; color: var(--text-2);
+  padding: 5px 10px; font-family: inherit; font-size: 9px;
+  letter-spacing: 0.1em; cursor: pointer; text-transform: uppercase;
+  border-bottom: 2px solid transparent; transition: all 0.15s;
+}
+.chart-tab:hover { color: var(--text-0); }
+.chart-tab.active { color: var(--green); border-bottom-color: var(--green); }
+.chart-container { position: relative; height: 220px; margin-top: 4px; }
+
+/* ====== ZONE MAP ====== */
+.zone-map { display: grid; grid-template-columns: 1fr; gap: 3px; font-size: 11px; }
+.zone-row {
+  display: grid; grid-template-columns: 50px 1fr 45px;
+  gap: 8px; align-items: center; padding: 5px 8px;
+  background: var(--bg-2); border-left: 2px solid var(--text-3);
+  font-variant-numeric: tabular-nums; transition: all 0.2s;
+}
+.zone-row.current {
+  border-left-color: var(--green); background: rgba(0,255,157,0.05);
+  box-shadow: inset 0 0 0 1px var(--green-dim);
+}
+.zone-row .asset-label { color: var(--text-1); font-size: 10px; }
+.zone-row .bar-container { height: 12px; background: var(--bg-3); position: relative; overflow: hidden; }
+.zone-row .bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--red) 0%, var(--amber) 50%, var(--green) 95%);
+}
+.zone-row .pct-label { font-size: 10px; color: var(--text-1); text-align: right; }
+
+/* ====== EXAMPLES ====== */
+.example-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 10px;
+}
+.example-row:last-child { border-bottom: none; }
+.example-row .q { color: var(--text-1); flex: 1; }
+.example-row .a { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; margin-left: 8px; }
+.example-row .a.up { color: var(--green); }
+.example-row .a.down { color: var(--red); }
+
+/* ====== HEATMAP ====== */
+.heatmap {
+  display: grid; gap: 1px; background: var(--line); padding: 1px; margin-top: 8px;
+}
+.heatmap-cell {
+  background: var(--bg-2); padding: 5px 4px; text-align: center;
+  font-size: 10px; font-variant-numeric: tabular-nums; position: relative;
+}
+.heatmap-cell.header {
+  background: var(--bg-3); color: var(--text-2); font-size: 9px;
+  font-weight: 600; letter-spacing: 0.05em;
+}
+.heatmap-cell.current { outline: 1px solid var(--green); outline-offset: -1px; z-index: 10; }
+
+/* ====== POLYMARKET PANEL ====== */
+.poly-section { margin-top: 16px; }
+.poly-search {
+  display: flex; gap: 4px; margin-bottom: 8px;
+}
+.poly-search input {
+  flex: 1; background: var(--bg-2); border: 1px solid var(--line);
+  color: var(--text-0); padding: 6px 8px; font-family: inherit;
+  font-size: 11px; outline: none;
+}
+.poly-search input:focus { border-color: var(--cyan); }
+.poly-search button {
+  background: var(--bg-3); border: 1px solid var(--cyan-dim);
+  color: var(--cyan); padding: 6px 10px;
+  font-family: inherit; font-size: 10px; cursor: pointer;
+  letter-spacing: 0.05em;
+}
+.poly-search button:hover { background: var(--cyan-dim); color: var(--bg-0); }
+
+.poly-results { max-height: 280px; overflow-y: auto; }
+.poly-event {
+  background: var(--bg-2); border: 1px solid var(--line);
+  padding: 8px 10px; margin-bottom: 4px; cursor: pointer;
+  transition: all 0.15s;
+}
+.poly-event:hover { border-color: var(--cyan-dim); background: var(--bg-3); }
+.poly-event.selected { border-color: var(--cyan); background: rgba(0,216,255,0.05); }
+.poly-event .pe-title {
+  font-size: 11px; color: var(--text-0); margin-bottom: 4px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.poly-event .pe-meta {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 10px;
+}
+.poly-event .pe-prob {
+  font-weight: 600; font-variant-numeric: tabular-nums;
+  color: var(--cyan); font-size: 12px;
+}
+.poly-event .pe-vol { color: var(--text-2); font-size: 9px; }
+.poly-event .pe-link {
+  color: var(--cyan); text-decoration: none;
+  font-size: 14px; font-weight: 600; padding: 2px 6px;
+  border: 1px solid var(--cyan-dim); margin-left: 6px;
+  transition: all 0.15s; line-height: 1;
+}
+.poly-event .pe-link:hover {
+  background: var(--cyan); color: var(--bg-0);
+  box-shadow: 0 0 8px rgba(0,216,255,0.5);
+}
+.poly-event .pe-outcomes {
+  margin-top: 6px; display: flex; flex-direction: column; gap: 2px;
+}
+.poly-event .pe-outcome {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 4px 8px; background: var(--bg-3);
+  cursor: pointer; transition: all 0.12s;
+  border-left: 2px solid transparent;
+  font-size: 10px;
+}
+.poly-event .pe-outcome:hover {
+  background: var(--line); border-left-color: var(--cyan-dim);
+}
+.poly-event .pe-outcome.selected-outcome {
+  border-left-color: var(--cyan);
+  background: rgba(0,216,255,0.1);
+  box-shadow: inset 0 0 0 1px var(--cyan-dim);
+}
+.poly-event .pe-outcome-title {
+  color: var(--text-1); flex: 1; padding-right: 8px;
+}
+.poly-event .pe-outcome-prob {
+  color: var(--cyan); font-weight: 600; font-variant-numeric: tabular-nums;
+  min-width: 36px; text-align: right;
+}
+.poly-status {
+  font-size: 10px; color: var(--text-2);
+  padding: 6px 0; text-align: center;
+}
+.poly-status.error { color: var(--red); }
+.poly-status.success { color: var(--green); }
+
+.poly-impact {
+  background: var(--bg-2); border-left: 2px solid var(--magenta);
+  padding: 8px 10px; margin-top: 8px; font-size: 10px;
+}
+.poly-impact .pi-title {
+  font-size: 9px; color: var(--text-2); letter-spacing: 0.1em;
+  text-transform: uppercase; margin-bottom: 4px;
+}
+.poly-impact .pi-row {
+  display: flex; justify-content: space-between;
+  padding: 3px 0; font-variant-numeric: tabular-nums;
+}
+.poly-impact .pi-row .label { color: var(--text-1); }
+.poly-impact .pi-row .val { color: var(--magenta); font-weight: 600; }
+.poly-impact .pi-formula {
+  font-size: 8px; color: var(--text-3); font-style: italic;
+  margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--line);
+}
+.poly-impact .scn-row {
+  margin-bottom: 4px;
+}
+.poly-impact .scn-label {
+  font-size: 9px; color: var(--text-2);
+  letter-spacing: 0.05em; text-transform: uppercase;
+}
+.poly-impact .scn-buttons {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px;
+}
+.poly-impact .scn-btn {
+  background: var(--bg-3); border: 1px solid var(--line);
+  color: var(--text-1); padding: 4px 6px;
+  font-family: inherit; font-size: 9px; cursor: pointer;
+  letter-spacing: 0.03em; transition: all 0.12s;
+}
+.poly-impact .scn-btn:hover {
+  border-color: var(--magenta); color: var(--magenta);
+}
+.poly-impact .scn-btn.active {
+  border-color: var(--magenta); color: var(--magenta);
+  background: rgba(255,0,170,0.1);
+  box-shadow: 0 0 6px rgba(255,0,170,0.3);
+}
+
+.poly-impact .surp-buttons {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px;
+}
+.poly-impact .surp-btn {
+  background: var(--bg-2); border: 1px solid var(--line);
+  color: var(--text-1); padding: 5px 2px;
+  font-family: inherit; font-size: 9px; cursor: pointer;
+  letter-spacing: 0.02em; transition: all 0.12s;
+  text-align: center;
+}
+.poly-impact .surp-btn:hover {
+  border-color: var(--magenta); color: var(--magenta);
+}
+.poly-impact .surp-btn.active {
+  border-color: var(--magenta); color: var(--magenta);
+  background: rgba(255,0,170,0.12);
+  box-shadow: inset 0 0 0 1px var(--magenta);
+}
+
+/* ====== FOOTER ====== */
+.footer-info {
+  margin-top: 12px; padding: 10px;
+  background: var(--bg-1); border: 1px solid var(--line);
+  font-size: 9px; color: var(--text-2);
+  display: flex; justify-content: space-between;
+}
+.footer-info .formula { font-style: italic; color: var(--text-3); }
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg-1); }
+::-webkit-scrollbar-thumb { background: var(--line); }
+::-webkit-scrollbar-thumb:hover { background: var(--text-3); }
+
+</style>
+</head>
+<body>
+
+<div class="terminal">
+
+<!-- ============ HEADER ============ -->
+<div class="header">
+  <h1><span class="accent">FIRE</span> GREEKS<span class="accent">::</span>TERMINAL <span class="ver">v2</span></h1>
+  <div class="meta">
+    <span><span class="live-dot" id="status-dot"></span><span id="status-text">MONTE-CARLO ENGINE</span></span>
+    <span>SIMS: <b id="sim-count">10,000</b></span>
+    <span>WORKER: <b id="worker-status">INIT...</b></span>
+    <span>VER 2.0.0</span>
+  </div>
+</div>
+
+<!-- ============ MAIN GRID ============ -->
+<div class="grid">
+
+<!-- ===== LEFT: CONTROLS ===== -->
+<div class="panel">
+  <div class="panel-title">
+    <span>// PARAMETERS</span>
+    <span class="badge">LIVE</span>
+  </div>
+
+  <div class="preset-row">
+    <button class="preset-btn" data-preset="conservative">保守</button>
+    <button class="preset-btn active" data-preset="sp500">S&amp;P500</button>
+    <button class="preset-btn" data-preset="aggressive">攻撃</button>
+  </div>
+
+  <div class="control-group">
+    <label>初期資産 W₀ <span class="value" id="W0-val">2.78億</span></label>
+    <input type="range" id="W0" min="0" max="500000000" step="1000000" value="278000000">
+    <div class="range-bounds"><span>0</span><span>5億</span></div>
+  </div>
+
+  <div class="control-group">
+    <label>月支出（手取り） <span class="value" id="C-val">50.0万</span></label>
+    <input type="range" id="C" min="0" max="1500000" step="10000" value="500000">
+    <div class="range-bounds"><span>0</span><span>150万</span></div>
+  </div>
+
+  <div class="control-group">
+    <label>
+      <span>現金比率 / 固定額</span>
+      <span class="value" id="cash-val">0%</span>
+    </label>
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:4px; margin-bottom:6px;">
+      <button class="preset-btn" id="cash-mode-pct" style="padding:4px;">% 比率</button>
+      <button class="preset-btn active" id="cash-mode-yen" style="padding:4px;">円 固定</button>
+    </div>
+    <input type="range" id="cash" min="0" max="100000000" step="500000" value="0">
+    <div class="range-bounds"><span id="cash-min">0</span><span id="cash-max">1億</span></div>
+    <div style="font-size:8px; color:var(--text-3); margin-top:3px; line-height:1.3;">
+      現金は名目0%・取崩しを優先吸収 (cash bucket戦略)
+    </div>
+  </div>
+
+  <div class="control-group">
+    <label>期待リターン μ <span class="value" id="mu-val">10.0%</span></label>
+    <input type="range" id="mu" min="0.02" max="0.15" step="0.005" value="0.10">
+    <div class="range-bounds"><span>2%</span><span>15%</span></div>
+  </div>
+
+  <div class="control-group">
+    <label>ボラティリティ σ <span class="value" id="sigma-val">17.0%</span></label>
+    <input type="range" id="sigma" min="0.05" max="0.40" step="0.005" value="0.17">
+    <div class="range-bounds"><span>5%</span><span>40%</span></div>
+  </div>
+
+  <div class="control-group">
+    <label>インフレ i <span class="value" id="inf-val">2.0%</span></label>
+    <input type="range" id="inflation" min="0" max="0.06" step="0.0025" value="0.02">
+    <div class="range-bounds"><span>0%</span><span>6%</span></div>
+  </div>
+
+  <div class="control-group">
+    <label>運用期間 T <span class="value" id="T-val">50年</span></label>
+    <input type="range" id="T" min="10" max="60" step="1" value="50">
+    <div class="range-bounds"><span>10年</span><span>60年</span></div>
+  </div>
+
+  <div class="panel-title" style="margin-top: 16px;">
+    <span>// MODE</span>
+  </div>
+
+  <div class="toggle-row">
+    <div class="toggle" id="toggle-guardrails">
+      <span class="dot"></span>
+      <span>Guardrails</span>
+    </div>
+    <div class="toggle" id="toggle-fx">
+      <span class="dot"></span>
+      <span>FX (USDJPY)</span>
+    </div>
+  </div>
+
+  <div class="control-group" id="fx-control" style="display:none;">
+    <label>USDJPY ボラ <span class="value" id="fxvol-val">10.0%</span></label>
+    <input type="range" id="fxvol" min="0.04" max="0.20" step="0.005" value="0.10">
+    <div class="range-bounds"><span>4%</span><span>20%</span></div>
+  </div>
+
+  <div class="panel-title" style="margin-top: 12px;">
+    <span>// PRECISION</span>
+  </div>
+  <div class="preset-row">
+    <button class="preset-btn" data-sims="2000">FAST<br><span style="font-size:8px;color:var(--text-3)">2K</span></button>
+    <button class="preset-btn active" data-sims="10000">NORMAL<br><span style="font-size:8px;color:var(--text-3)">10K</span></button>
+    <button class="preset-btn" data-sims="30000">PRECISE<br><span style="font-size:8px;color:var(--text-3)">30K</span></button>
+  </div>
+</div>
+
+<!-- ===== CENTER: SUCCESS + GREEKS ===== -->
+<div class="panel">
+  <div class="panel-title">
+    <span>// SUCCESS PROBABILITY &amp; GREEKS</span>
+    <span class="badge" id="zone-badge">--</span>
+  </div>
+
+  <div class="success-display">
+    <div class="label">P(Survival, T=<span id="T-display">50</span>Y) <span id="mode-tag" style="color:var(--cyan); font-size: 9px; margin-left: 8px;"></span></div>
+    <div class="pct" id="success-pct">--.--%</div>
+    <div class="zone-tag" id="zone-tag">CALCULATING</div>
+  </div>
+
+  <div class="greeks-grid">
+    <div class="greek-card" id="greek-delta">
+      <div class="symbol"><span class="greek-name">Delta</span><span class="greek-letter">Δ</span></div>
+      <div class="greek-value" id="delta-val">--</div>
+      <div class="greek-desc">資産+100万円あたりの成功率変化</div>
+      <div class="greek-formula">∂P/∂W₀</div>
+    </div>
+    <div class="greek-card" id="greek-vega">
+      <div class="symbol"><span class="greek-name">Vega</span><span class="greek-letter">ν</span></div>
+      <div class="greek-value" id="vega-val">--</div>
+      <div class="greek-desc">ボラ +1% あたりの成功率変化</div>
+      <div class="greek-formula">∂P/∂σ</div>
+    </div>
+    <div class="greek-card" id="greek-rho">
+      <div class="symbol"><span class="greek-name">Rho</span><span class="greek-letter">ρ</span></div>
+      <div class="greek-value" id="rho-val">--</div>
+      <div class="greek-desc">期待リターン+1%あたりの変化</div>
+      <div class="greek-formula">∂P/∂μ</div>
+    </div>
+    <div class="greek-card" id="greek-theta">
+      <div class="symbol"><span class="greek-name">Theta</span><span class="greek-letter">Θ</span></div>
+      <div class="greek-value" id="theta-val">--</div>
+      <div class="greek-desc">期間+1年あたりの変化</div>
+      <div class="greek-formula">∂P/∂T</div>
+    </div>
+    <div class="greek-card" id="greek-kappa">
+      <div class="symbol"><span class="greek-name">Kappa</span><span class="greek-letter">κ</span></div>
+      <div class="greek-value" id="kappa-val">--</div>
+      <div class="greek-desc">取崩+100万/年あたりの変化</div>
+      <div class="greek-formula">∂P/∂C</div>
+    </div>
+    <div class="greek-card" id="greek-iota">
+      <div class="symbol"><span class="greek-name">Iota</span><span class="greek-letter">ι</span></div>
+      <div class="greek-value" id="iota-val">--</div>
+      <div class="greek-desc">インフレ+1%あたりの変化</div>
+      <div class="greek-formula">∂P/∂i</div>
+    </div>
+    <div class="greek-card" id="greek-gamma">
+      <div class="symbol"><span class="greek-name">Gamma</span><span class="greek-letter">Γ</span></div>
+      <div class="greek-value" id="gamma-val">--</div>
+      <div class="greek-desc">Δの変化率（凹凸性）</div>
+      <div class="greek-formula">∂²P/∂W₀²</div>
+    </div>
+    <div class="greek-card" id="greek-vomma">
+      <div class="symbol"><span class="greek-name">Vomma</span><span class="greek-letter">Ψ</span></div>
+      <div class="greek-value" id="vomma-val">--</div>
+      <div class="greek-desc">Vegaのボラ感応度</div>
+      <div class="greek-formula">∂²P/∂σ²</div>
+    </div>
+    <div class="greek-card cross" id="greek-charm">
+      <div class="symbol"><span class="greek-name">Charm</span><span class="greek-letter">χ</span></div>
+      <div class="greek-value" id="charm-val">--</div>
+      <div class="greek-desc">Δの時間感応度</div>
+      <div class="greek-formula">∂²P/∂W₀∂T</div>
+    </div>
+    <div class="greek-card cross" id="greek-vanna">
+      <div class="symbol"><span class="greek-name">Vanna</span><span class="greek-letter">∀</span></div>
+      <div class="greek-value" id="vanna-val">--</div>
+      <div class="greek-desc">Δのボラ感応度</div>
+      <div class="greek-formula">∂²P/∂W₀∂σ</div>
+    </div>
+  </div>
+
+  <div class="chart-tabs">
+    <button class="chart-tab active" data-chart="delta">Δ-Profile</button>
+    <button class="chart-tab" data-chart="vega">Vega-Profile</button>
+    <button class="chart-tab" data-chart="path">Path Distribution</button>
+  </div>
+  <div class="chart-container">
+    <canvas id="main-chart"></canvas>
+  </div>
+</div>
+
+<!-- ===== RIGHT: ZONE + EXAMPLES + POLYMARKET ===== -->
+<div class="panel">
+  <div class="panel-title">
+    <span>// ZONE MAP</span>
+    <span class="badge">NOW</span>
+  </div>
+  <div class="zone-map" id="zone-map"></div>
+
+  <div class="panel-title" style="margin-top: 14px;">
+    <span>// PRACTICAL EXAMPLES</span>
+    <span class="badge">Δ-USE</span>
+  </div>
+  <div id="examples-box">
+    <div class="example-row"><span class="q">資産 +1000万 で？</span><span class="a up" id="ex1">--</span></div>
+    <div class="example-row"><span class="q">ボラ +3% (σ→ +3%) で？</span><span class="a down" id="ex2">--</span></div>
+    <div class="example-row"><span class="q">月支出 +5万 で？</span><span class="a down" id="ex3">--</span></div>
+    <div class="example-row"><span class="q">ボラ+3%をΔで補う必要資産</span><span class="a up" id="ex4">--</span></div>
+    <div class="example-row"><span class="q">月+5万をΔで補う必要資産</span><span class="a up" id="ex5">--</span></div>
+  </div>
+
+  <div class="panel-title" style="margin-top: 14px;">
+    <span>// μ × σ HEATMAP</span>
+    <span class="badge">P %</span>
+  </div>
+  <div class="heatmap" id="heatmap"></div>
+
+  <!-- ===== POLYMARKET ===== -->
+  <div class="poly-section">
+    <div class="panel-title">
+      <span>// POLYMARKET LINK</span>
+      <span class="badge" style="color:var(--magenta); border-color:var(--magenta);">LIVE</span>
+    </div>
+    <div class="poly-search">
+      <select id="poly-proxy" style="background:var(--bg-2); border:1px solid var(--line); color:var(--text-1); padding:6px 4px; font-family:inherit; font-size:9px; outline:none;">
+        <option value="auto">PROXY: AUTO</option>
+        <option value="0">Direct</option>
+        <option value="1">corsproxy.io</option>
+        <option value="2">allorigins</option>
+        <option value="3">codetabs</option>
+      </select>
+      <input id="poly-query" type="text" placeholder="検索: fed, recession, japan, war...">
+      <button id="poly-search-btn">FETCH</button>
+    </div>
+    <div class="poly-status" id="poly-status">キーワードを入力して検索</div>
+    <div class="poly-results" id="poly-results"></div>
+    <div class="poly-impact" id="poly-impact" style="display:none;"></div>
+  </div>
+</div>
+
+</div>
+
+<div class="footer-info">
+  <span>Σ ENGINE: GBM + CRN, Worker-threaded | Polymarket Gamma API (public, no-auth) | FX = √(σ²+σ_fx²) </span>
+  <span class="formula">dW = (μW − C·e^(it))dt + σW·dz | Guardrails: ±20% WR-band, ±10% adjust</span>
+</div>
+
+</div>
+
+<script>
+// ============================================
+// WORKER 初期化（インライン）
+// ============================================
+const WORKER_CODE = `
+let N_SIMS = 10000;
+let MAX_T = 65;
+let Z_COMMON = null;
+
+function regenerateRandoms() {
+  Z_COMMON = new Float32Array(MAX_T * N_SIMS);
+  for (let i = 0; i < Z_COMMON.length; i += 2) {
+    const u1 = Math.max(Math.random(), 1e-10);
+    const u2 = Math.random();
+    const r = Math.sqrt(-2 * Math.log(u1));
+    const theta = 2 * Math.PI * u2;
+    Z_COMMON[i] = r * Math.cos(theta);
+    if (i + 1 < Z_COMMON.length) Z_COMMON[i + 1] = r * Math.sin(theta);
+  }
+}
+regenerateRandoms();
+
+function successProb(W0, C, mu, sigma, inflation, T, fxVol, cashAmount) {
+  fxVol = fxVol || 0;
+  cashAmount = Math.min(cashAmount || 0, W0); // 現金は総資産を超えない
+  const riskyW0 = W0 - cashAmount;
+  
+  let survived = N_SIMS;
+  const wealth = new Float64Array(N_SIMS);
+  const cash = new Float64Array(N_SIMS);
+  const dead = new Uint8Array(N_SIMS);
+  for (let s = 0; s < N_SIMS; s++) {
+    wealth[s] = riskyW0;
+    cash[s] = cashAmount;
+  }
+  const effSigma = Math.sqrt(sigma*sigma + fxVol*fxVol);
+
+  for (let year = 0; year < T; year++) {
+    const spend = C * Math.pow(1 + inflation, year);
+    const zOffset = year * N_SIMS;
+    for (let s = 0; s < N_SIMS; s++) {
+      if (dead[s]) continue;
+      // 現金バケットから優先取崩し
+      let remaining = spend;
+      if (cash[s] > 0) {
+        const fromCash = Math.min(cash[s], remaining);
+        cash[s] -= fromCash;
+        remaining -= fromCash;
+      }
+      // 不足分はリスク資産から
+      if (remaining > 0) {
+        wealth[s] -= remaining;
+      }
+      // 破綻判定: 両方ゼロ以下
+      if (wealth[s] <= 0 && cash[s] <= 0) {
+        dead[s] = 1; survived--; wealth[s] = 0; cash[s] = 0;
+        continue;
+      }
+      if (wealth[s] < 0) wealth[s] = 0;
+      // リスク資産のみ運用
+      const r = mu + effSigma * Z_COMMON[zOffset + s];
+      wealth[s] = Math.max(0, wealth[s] * (1 + r));
+      // 現金は実質名目0%（インフレ調整は支出側でやっているので、現金もインフレで目減り扱い）
+    }
+  }
+  return survived / N_SIMS;
+}
+
+function successProbGuardrails(W0, C, mu, sigma, inflation, T, fxVol, cashAmount) {
+  fxVol = fxVol || 0;
+  cashAmount = Math.min(cashAmount || 0, W0);
+  const riskyW0 = W0 - cashAmount;
+  
+  let survived = N_SIMS;
+  const wealth = new Float64Array(N_SIMS);
+  const cash = new Float64Array(N_SIMS);
+  const currentSpend = new Float64Array(N_SIMS);
+  const dead = new Uint8Array(N_SIMS);
+  const initialWR = C / W0;
+  const upperGuard = initialWR * 1.2;
+  const lowerGuard = initialWR * 0.8;
+  for (let s = 0; s < N_SIMS; s++) {
+    wealth[s] = riskyW0;
+    cash[s] = cashAmount;
+    currentSpend[s] = C;
+  }
+  const effSigma = Math.sqrt(sigma*sigma + fxVol*fxVol);
+
+  for (let year = 0; year < T; year++) {
+    const zOffset = year * N_SIMS;
+    for (let s = 0; s < N_SIMS; s++) {
+      if (dead[s]) continue;
+      if (year > 0) {
+        const totalW = wealth[s] + cash[s];
+        const wr = currentSpend[s] / Math.max(totalW, 1);
+        if (wr > upperGuard) currentSpend[s] *= 0.9;
+        else if (wr < lowerGuard) currentSpend[s] *= 1.1;
+        currentSpend[s] *= (1 + inflation);
+      }
+      let remaining = currentSpend[s];
+      if (cash[s] > 0) {
+        const fromCash = Math.min(cash[s], remaining);
+        cash[s] -= fromCash;
+        remaining -= fromCash;
+      }
+      if (remaining > 0) wealth[s] -= remaining;
+      if (wealth[s] <= 0 && cash[s] <= 0) {
+        dead[s] = 1; survived--; wealth[s] = 0; cash[s] = 0;
+        continue;
+      }
+      if (wealth[s] < 0) wealth[s] = 0;
+      const r = mu + effSigma * Z_COMMON[zOffset + s];
+      wealth[s] = Math.max(0, wealth[s] * (1 + r));
+    }
+  }
+  return survived / N_SIMS;
+}
+
+function pathDistribution(W0, C, mu, sigma, inflation, T, fxVol, useGuardrails, cashAmount) {
+  fxVol = fxVol || 0;
+  cashAmount = Math.min(cashAmount || 0, W0);
+  const riskyW0 = W0 - cashAmount;
+  const SAMPLE = Math.min(N_SIMS, 2000);
+  const paths = [];
+  const effSigma = Math.sqrt(sigma*sigma + fxVol*fxVol);
+  const initialWR = C / W0;
+  const upperGuard = initialWR * 1.2;
+  const lowerGuard = initialWR * 0.8;
+  for (let s = 0; s < SAMPLE; s++) {
+    const path = new Float64Array(T + 1);
+    path[0] = W0;
+    let w = riskyW0;
+    let cash = cashAmount;
+    let cs = C;
+    for (let year = 0; year < T; year++) {
+      let spend;
+      if (useGuardrails) {
+        if (year > 0) {
+          const totalW = w + cash;
+          const wr = cs / Math.max(totalW, 1);
+          if (wr > upperGuard) cs *= 0.9;
+          else if (wr < lowerGuard) cs *= 1.1;
+          cs *= (1 + inflation);
+        }
+        spend = cs;
+      } else {
+        spend = C * Math.pow(1 + inflation, year);
+      }
+      // 現金優先取崩し
+      let remaining = spend;
+      if (cash > 0) {
+        const fromCash = Math.min(cash, remaining);
+        cash -= fromCash;
+        remaining -= fromCash;
+      }
+      if (remaining > 0) w -= remaining;
+      if (w <= 0 && cash <= 0) {
+        for (let k = year + 1; k <= T; k++) path[k] = 0;
+        break;
+      }
+      if (w < 0) w = 0;
+      const r = mu + effSigma * Z_COMMON[year * N_SIMS + s];
+      w = Math.max(0, w * (1 + r));
+      path[year + 1] = w + cash;  // 表示は合計資産
+    }
+    paths.push(path);
+  }
+  const percentiles = [5, 25, 50, 75, 95];
+  const result = percentiles.map(() => new Float64Array(T + 1));
+  for (let year = 0; year <= T; year++) {
+    const yearVals = paths.map(p => p[year]).sort((a, b) => a - b);
+    percentiles.forEach((p, i) => {
+      const idx = Math.floor(yearVals.length * p / 100);
+      result[i][year] = yearVals[Math.min(idx, yearVals.length - 1)];
+    });
+  }
+  return { percentiles, result };
+}
+
+function computeGreeks(p, useGuardrails, fxVol, cashAmount) {
+  const W0 = p.W0, C = p.C, mu = p.mu, sigma = p.sigma, inflation = p.inflation, T = p.T;
+  const fn = useGuardrails ? successProbGuardrails : successProb;
+  const dW = 1e7, dSigma = 0.01, dMu = 0.005, dT = 1, dC = 1e5, dInf = 0.005;
+  
+  const ca = cashAmount || 0;
+  const p_base = fn(W0, C, mu, sigma, inflation, T, fxVol, ca);
+  const p_Wp = fn(W0 + dW, C, mu, sigma, inflation, T, fxVol, ca);
+  const p_Wm = fn(W0 - dW, C, mu, sigma, inflation, T, fxVol, ca);
+  const p_sp = fn(W0, C, mu, sigma + dSigma, inflation, T, fxVol, ca);
+  const p_sm = fn(W0, C, mu, sigma - dSigma, inflation, T, fxVol, ca);
+  const p_mp = fn(W0, C, mu + dMu, sigma, inflation, T, fxVol, ca);
+  const p_mm = fn(W0, C, mu - dMu, sigma, inflation, T, fxVol, ca);
+  const p_Tp = T + dT <= MAX_T ? fn(W0, C, mu, sigma, inflation, T + dT, fxVol, ca) : p_base;
+  const p_Tm = T - dT >= 1 ? fn(W0, C, mu, sigma, inflation, T - dT, fxVol, ca) : p_base;
+  const p_Cp = fn(W0, C + dC, mu, sigma, inflation, T, fxVol, ca);
+  const p_Cm = fn(W0, C - dC, mu, sigma, inflation, T, fxVol, ca);
+  const p_ip = fn(W0, C, mu, sigma, inflation + dInf, T, fxVol, ca);
+  const p_im = fn(W0, C, mu, sigma, inflation - dInf, T, fxVol, ca);
+  
+  const p_W_T_pp = T + dT <= MAX_T ? fn(W0 + dW, C, mu, sigma, inflation, T + dT, fxVol, ca) : p_base;
+  const p_W_T_pm = T - dT >= 1 ? fn(W0 + dW, C, mu, sigma, inflation, T - dT, fxVol, ca) : p_base;
+  const p_W_T_mp = T + dT <= MAX_T ? fn(W0 - dW, C, mu, sigma, inflation, T + dT, fxVol, ca) : p_base;
+  const p_W_T_mm = T - dT >= 1 ? fn(W0 - dW, C, mu, sigma, inflation, T - dT, fxVol, ca) : p_base;
+  const p_W_s_pp = fn(W0 + dW, C, mu, sigma + dSigma, inflation, T, fxVol, ca);
+  const p_W_s_pm = fn(W0 + dW, C, mu, sigma - dSigma, inflation, T, fxVol, ca);
+  const p_W_s_mp = fn(W0 - dW, C, mu, sigma + dSigma, inflation, T, fxVol, ca);
+  const p_W_s_mm = fn(W0 - dW, C, mu, sigma - dSigma, inflation, T, fxVol, ca);
+  
+  return {
+    p: p_base,
+    delta: (p_Wp - p_Wm) / (2 * dW),
+    gamma: (p_Wp - 2*p_base + p_Wm) / (dW*dW),
+    vega: (p_sp - p_sm) / (2*dSigma),
+    vomma: (p_sp - 2*p_base + p_sm) / (dSigma*dSigma),
+    theta: (p_Tp - p_Tm) / 2,
+    rho: (p_mp - p_mm) / (2*dMu),
+    kappa: (p_Cp - p_Cm) / (2*dC),
+    iota: (p_ip - p_im) / (2*dInf),
+    charm: (p_W_T_pp - p_W_T_pm - p_W_T_mp + p_W_T_mm) / (4*dW*dT),
+    vanna: (p_W_s_pp - p_W_s_pm - p_W_s_mp + p_W_s_mm) / (4*dW*dSigma),
+    p_W_plus_1000man: fn(W0 + 1e7, C, mu, sigma, inflation, T, fxVol, ca),
+    p_sigma_plus_3pct: fn(W0, C, mu, sigma + 0.03, inflation, T, fxVol, ca),
+    p_C_plus_5man: fn(W0, C + 60000*12/(1-0.20315), mu, sigma, inflation, T, fxVol, ca),
+  };
+}
+
+self.onmessage = function(e) {
+  const msg = e.data;
+  if (msg.type === 'set_sims') {
+    N_SIMS = msg.n;
+    regenerateRandoms();
+    self.postMessage({ type: 'sims_set', n: N_SIMS });
+    return;
+  }
+  const ca = msg.cashAmount || 0;
+  if (msg.type === 'compute') {
+    const greeks = computeGreeks(msg.params, msg.useGuardrails, msg.fxVol, ca);
+    self.postMessage({ type: 'greeks', greeks, requestId: msg.requestId });
+  }
+  else if (msg.type === 'zonemap') {
+    const fn = msg.useGuardrails ? successProbGuardrails : successProb;
+    const results = msg.zones.map(([w]) => 
+      fn(w, msg.params.C, msg.params.mu, msg.params.sigma, msg.params.inflation, msg.params.T, msg.fxVol, ca)
+    );
+    self.postMessage({ type: 'zonemap', results, requestId: msg.requestId });
+  }
+  else if (msg.type === 'profile_delta') {
+    const fn = msg.useGuardrails ? successProbGuardrails : successProb;
+    const W_min = 5e7, W_max = 7e8;
+    const ws = [], pVals = [];
+    for (let i = 0; i < msg.points; i++) {
+      const w = W_min + (W_max - W_min) * i / (msg.points - 1);
+      ws.push(w);
+      pVals.push(fn(w, msg.params.C, msg.params.mu, msg.params.sigma, msg.params.inflation, msg.params.T, msg.fxVol, ca));
+    }
+    self.postMessage({ type: 'profile_delta', ws, pVals, requestId: msg.requestId });
+  }
+  else if (msg.type === 'profile_vega') {
+    const fn = msg.useGuardrails ? successProbGuardrails : successProb;
+    const sigmas = [], pVals = [];
+    for (let i = 0; i < msg.points; i++) {
+      const s = 0.05 + 0.30 * i / (msg.points - 1);
+      sigmas.push(s);
+      pVals.push(fn(msg.params.W0, msg.params.C, msg.params.mu, s, msg.params.inflation, msg.params.T, msg.fxVol, ca));
+    }
+    self.postMessage({ type: 'profile_vega', sigmas, pVals, requestId: msg.requestId });
+  }
+  else if (msg.type === 'paths') {
+    const dist = pathDistribution(
+      msg.params.W0, msg.params.C, msg.params.mu, msg.params.sigma,
+      msg.params.inflation, msg.params.T, msg.fxVol, msg.useGuardrails, ca
+    );
+    self.postMessage({ type: 'paths', percentiles: dist.percentiles, 
+      result: dist.result.map(arr => Array.from(arr)), requestId: msg.requestId });
+  }
+  else if (msg.type === 'heatmap') {
+    const fn = msg.useGuardrails ? successProbGuardrails : successProb;
+    const grid = msg.muList.map(mu => msg.sigmaList.map(sig => 
+      fn(msg.params.W0, msg.params.C, mu, sig, msg.params.inflation, msg.params.T, msg.fxVol, ca)
+    ));
+    self.postMessage({ type: 'heatmap', grid, requestId: msg.requestId });
+  }
+};
+self.postMessage({ type: 'ready' });
+`;
+
+let workerReady = false;
+let pendingRequests = {};
+let nextRequestId = 1;
+
+const workerBlob = new Blob([WORKER_CODE], { type: 'application/javascript' });
+const workerUrl = URL.createObjectURL(workerBlob);
+const worker = new Worker(workerUrl);
+
+// onmessageをWorker起動直後に登録（readyを取りこぼさないため）
+worker.onmessage = function(e) {
+  const msg = e.data;
+  if (msg.type === 'ready') {
+    workerReady = true;
+    const wsEl = document.getElementById('worker-status');
+    if (wsEl) {
+      wsEl.textContent = 'READY';
+      wsEl.style.color = 'var(--green)';
+    }
+    // initChartが呼ばれているはずだが念のため
+    if (typeof initChart === 'function' && !mainChart) initChart();
+    update();
+    return;
+  }
+  
+  const handler = pendingRequests[msg.requestId];
+  if (handler) {
+    handler(msg);
+    delete pendingRequests[msg.requestId];
+  }
+};
+
+// エラーハンドリング
+worker.onerror = function(e) {
+  console.error('Worker error:', e);
+  const wsEl = document.getElementById('worker-status');
+  if (wsEl) {
+    wsEl.textContent = 'ERROR';
+    wsEl.style.color = 'var(--red)';
+  }
+};
+
+function workerCall(message) {
+  return new Promise((resolve) => {
+    const reqId = nextRequestId++;
+    pendingRequests[reqId] = (msg) => resolve(msg);
+    worker.postMessage({ ...message, requestId: reqId });
+  });
+}
+
+// 「最新リクエストのみ採用」用：各種類ごとに最新リクエストIDを記録
+const latestRequestIds = {};
+async function workerCallLatest(message, kind) {
+  const reqId = nextRequestId++;
+  latestRequestIds[kind] = reqId;
+  return new Promise((resolve) => {
+    pendingRequests[reqId] = (msg) => {
+      if (latestRequestIds[kind] === reqId) {
+        resolve(msg);
+      } else {
+        resolve(null); // 古い結果は破棄
+      }
+    };
+    worker.postMessage({ ...message, requestId: reqId });
+  });
+}
+
+// ============================================
+// STATE
+// ============================================
+const params = {
+  W0: 2.78e8,
+  C: 500000 * 12 / (1 - 0.20315),
+  mu: 0.10, sigma: 0.17, inflation: 0.02, T: 50
+};
+let useGuardrails = false;
+let useFX = false;
+let fxVol = 0.10;
+let cashMode = 'yen';   // 'pct' or 'yen'
+let cashSliderVal = 0;  // raw slider value: pctモードなら0-100、yenモードなら円
+function getCashAmount() {
+  if (cashMode === 'pct') {
+    return params.W0 * (cashSliderVal / 100);
+  }
+  return Math.min(cashSliderVal, params.W0);
+}
+
+const PRESETS = {
+  conservative: { mu: 0.06, sigma: 0.12 },
+  sp500:        { mu: 0.10, sigma: 0.17 },
+  aggressive:   { mu: 0.12, sigma: 0.25 }
+};
+
+let selectedPolymarket = null; // 選択中のマーケット
+let lastGreeks = null; // 最新のGreeks値を保存
+
+// ============================================
+// UI BINDING
+// ============================================
+function fmt(n) { return n.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+function fmtAsset(yen) {
+  if (Math.abs(yen) >= 1e8) return (yen/1e8).toFixed(2) + "億";
+  return fmt(yen/10000) + "万";
+}
+function fmtPct(v) {
+  const sign = v >= 0 ? '+' : '';
+  return sign + (v * 100).toFixed(2) + '%pt';
+}
+
+document.getElementById('W0').addEventListener('input', e => {
+  params.W0 = +e.target.value;
+  document.getElementById('W0-val').textContent = fmtAsset(params.W0);
+  // pctモード時に総資産変動で現金額が変わるので表示更新
+  if (cashMode === 'pct') updateCashDisplay();
+  // yenモード時に W0 < cash になったらクランプ
+  if (cashMode === 'yen' && cashSliderVal > params.W0) {
+    cashSliderVal = params.W0;
+    document.getElementById('cash').value = cashSliderVal;
+    updateCashDisplay();
+  }
+  scheduleUpdate();
+});
+document.getElementById('C').addEventListener('input', e => {
+  const monthlyAfterTax = +e.target.value;
+  params.C = monthlyAfterTax === 0 ? 0 : monthlyAfterTax * 12 / (1 - 0.20315);
+  document.getElementById('C-val').textContent = (monthlyAfterTax/10000).toFixed(1) + "万";
+  scheduleUpdate();
+});
+
+// 現金モード切替
+function setCashMode(mode) {
+  cashMode = mode;
+  document.getElementById('cash-mode-pct').classList.toggle('active', mode === 'pct');
+  document.getElementById('cash-mode-yen').classList.toggle('active', mode === 'yen');
+  
+  const cashSlider = document.getElementById('cash');
+  if (mode === 'pct') {
+    // 0-100%
+    cashSlider.min = 0;
+    cashSlider.max = 100;
+    cashSlider.step = 1;
+    cashSlider.value = 0;
+    cashSliderVal = 0;
+    document.getElementById('cash-min').textContent = '0%';
+    document.getElementById('cash-max').textContent = '100%';
+  } else {
+    // 0-1億円
+    cashSlider.min = 0;
+    cashSlider.max = 100000000;
+    cashSlider.step = 500000;
+    cashSlider.value = 0;
+    cashSliderVal = 0;
+    document.getElementById('cash-min').textContent = '0';
+    document.getElementById('cash-max').textContent = '1億';
+  }
+  updateCashDisplay();
+  scheduleUpdate();
+}
+
+function updateCashDisplay() {
+  const cashAmount = getCashAmount();
+  if (cashMode === 'pct') {
+    document.getElementById('cash-val').textContent = `${cashSliderVal}% (${fmtAsset(cashAmount)})`;
+  } else {
+    const pct = params.W0 > 0 ? (cashAmount / params.W0 * 100).toFixed(1) : 0;
+    document.getElementById('cash-val').textContent = `${fmtAsset(cashAmount)} (${pct}%)`;
+  }
+}
+
+document.getElementById('cash-mode-pct').addEventListener('click', () => setCashMode('pct'));
+document.getElementById('cash-mode-yen').addEventListener('click', () => setCashMode('yen'));
+document.getElementById('cash').addEventListener('input', e => {
+  cashSliderVal = +e.target.value;
+  updateCashDisplay();
+  scheduleUpdate();
+});
+document.getElementById('mu').addEventListener('input', e => {
+  params.mu = +e.target.value;
+  document.getElementById('mu-val').textContent = (params.mu*100).toFixed(1) + "%";
+  scheduleUpdate();
+});
+document.getElementById('sigma').addEventListener('input', e => {
+  params.sigma = +e.target.value;
+  document.getElementById('sigma-val').textContent = (params.sigma*100).toFixed(1) + "%";
+  scheduleUpdate();
+});
+document.getElementById('inflation').addEventListener('input', e => {
+  params.inflation = +e.target.value;
+  document.getElementById('inf-val').textContent = (params.inflation*100).toFixed(1) + "%";
+  scheduleUpdate();
+});
+document.getElementById('T').addEventListener('input', e => {
+  params.T = +e.target.value;
+  document.getElementById('T-val').textContent = params.T + "年";
+  document.getElementById('T-display').textContent = params.T;
+  scheduleUpdate();
+});
+document.getElementById('fxvol').addEventListener('input', e => {
+  fxVol = +e.target.value;
+  document.getElementById('fxvol-val').textContent = (fxVol*100).toFixed(1) + "%";
+  if (useFX) scheduleUpdate();
+});
+
+document.querySelectorAll('.preset-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const preset = PRESETS[btn.dataset.preset];
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    params.mu = preset.mu; params.sigma = preset.sigma;
+    document.getElementById('mu').value = params.mu;
+    document.getElementById('sigma').value = params.sigma;
+    document.getElementById('mu-val').textContent = (params.mu*100).toFixed(1) + "%";
+    document.getElementById('sigma-val').textContent = (params.sigma*100).toFixed(1) + "%";
+    scheduleUpdate();
+  });
+});
+
+// シミュ数切り替え
+document.querySelectorAll('[data-sims]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-sims]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const n = parseInt(btn.dataset.sims);
+    document.getElementById('sim-count').textContent = n.toLocaleString();
+    // Workerに送信して再生成
+    worker.postMessage({ type: 'set_sims', n });
+    // 少し待ってからupdate（regenerate中）
+    setTimeout(() => scheduleUpdate(), 100);
+  });
+});
+
+// トグル
+document.getElementById('toggle-guardrails').addEventListener('click', e => {
+  useGuardrails = !useGuardrails;
+  e.currentTarget.classList.toggle('on', useGuardrails);
+  updateModeTag();
+  scheduleUpdate();
+});
+document.getElementById('toggle-fx').addEventListener('click', e => {
+  useFX = !useFX;
+  e.currentTarget.classList.toggle('on', useFX);
+  document.getElementById('fx-control').style.display = useFX ? 'block' : 'none';
+  updateModeTag();
+  scheduleUpdate();
+});
+
+function updateModeTag() {
+  const tags = [];
+  if (useGuardrails) tags.push('GUARDRAILS');
+  if (useFX) tags.push('FX-ADJ');
+  document.getElementById('mode-tag').textContent = tags.length ? '[' + tags.join('|') + ']' : '';
+}
+
+// ============================================
+// CHART
+// ============================================
+let mainChart;
+let currentChartType = 'delta';
+
+function initChart() {
+  const ctx = document.getElementById('main-chart').getContext('2d');
+  mainChart = new Chart(ctx, {
+    type: 'line',
+    data: { labels: [], datasets: [] },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: {
+        mode: 'index',     // 縦軸合わせで全dataset表示
+        intersect: false,  // ホバー時に近くのdataset全部表示
+        axis: 'x'
+      },
+      plugins: {
+        legend: { display: true, labels: { color: '#a8b8b2', font: { family: 'JetBrains Mono', size: 9 }, boxWidth: 8 } },
+        tooltip: {
+          enabled: true,
+          backgroundColor: '#0a0e0c',
+          borderColor: '#00ff9d',
+          borderWidth: 1,
+          titleColor: '#00ff9d',
+          bodyColor: '#e8f0ec',
+          titleFont: { family: 'JetBrains Mono', size: 11, weight: '600' },
+          bodyFont: { family: 'JetBrains Mono', size: 10 },
+          padding: 10,
+          displayColors: true,
+          boxWidth: 8,
+          boxHeight: 8,
+          caretPadding: 8,
+          callbacks: {
+            // タイトルを軸ラベルそのまま
+            title: (items) => items[0]?.label || '',
+            // 値の表記をチャート種別ごとにきれいに
+            label: (item) => {
+              const dsLabel = item.dataset.label || '';
+              const v = item.parsed.y;
+              if (v === null || v === undefined) return null;
+              // チャートタイプで分岐
+              if (currentChartType === 'delta') {
+                if (dsLabel.startsWith('Δ')) return `  ${dsLabel}: ${v >= 0 ? '+' : ''}${v.toFixed(4)} %pt`;
+                if (dsLabel === 'NOW') return `  → 現在地`;
+                return `  ${dsLabel}: ${v.toFixed(2)}%`;
+              } else if (currentChartType === 'vega') {
+                if (dsLabel === 'NOW') return `  → 現在地 (σ=${(params.sigma*100).toFixed(1)}%)`;
+                return `  ${dsLabel}: ${v.toFixed(2)}%`;
+              } else if (currentChartType === 'path') {
+                return `  ${dsLabel}: ${v.toFixed(2)}億`;
+              }
+              return `  ${dsLabel}: ${v.toFixed(3)}`;
+            },
+            // 末尾に補足
+            afterBody: (items) => {
+              if (currentChartType === 'delta' && items.length > 0) {
+                const xLabel = items[0].label;
+                return [`\n資産水準: ${xLabel}`];
+              }
+              if (currentChartType === 'vega' && items.length > 0) {
+                return [`\n年率ボラティリティ: ${items[0].label}`];
+              }
+              if (currentChartType === 'path' && items.length > 0) {
+                return [`\n経過年数: ${items[0].label}`];
+              }
+              return [];
+            }
+          }
+        }
+      },
+      scales: {
+        x: { grid: { color: 'rgba(0,255,157,0.06)' }, ticks: { color: '#6a7873', font: { family: 'JetBrains Mono', size: 9 } } },
+        y: { grid: { color: 'rgba(0,255,157,0.06)' }, ticks: { color: '#6a7873', font: { family: 'JetBrains Mono', size: 9 } } }
+      }
+    }
+  });
+}
+
+document.querySelectorAll('.chart-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.chart-tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    currentChartType = tab.dataset.chart;
+    updateChart();
+  });
+});
+
+async function updateChart() {
+  if (!workerReady) return;
+  if (currentChartType === 'delta') {
+    const r = await workerCallLatest({ type: 'profile_delta', params, useGuardrails, fxVol: useFX ? fxVol : 0, cashAmount: getCashAmount(), points: 25 }, 'profile_delta');
+    if (!r) return;
+    drawDeltaProfile(r.ws, r.pVals);
+  } else if (currentChartType === 'vega') {
+    const r = await workerCallLatest({ type: 'profile_vega', params, useGuardrails, fxVol: useFX ? fxVol : 0, cashAmount: getCashAmount(), points: 20 }, 'profile_vega');
+    if (!r) return;
+    drawVegaProfile(r.sigmas, r.pVals);
+  } else if (currentChartType === 'path') {
+    const r = await workerCallLatest({ type: 'paths', params, useGuardrails, fxVol: useFX ? fxVol : 0, cashAmount: getCashAmount() }, 'paths');
+    if (!r) return;
+    drawPathDist(r.percentiles, r.result);
+  }
+}
+
+function drawDeltaProfile(ws, pVals) {
+  const labels = ws.map(w => (w/1e8).toFixed(1) + "億");
+  const pPct = pVals.map(p => p * 100);
+  const deltaVals = [];
+  for (let i = 0; i < pPct.length; i++) {
+    if (i === 0) deltaVals.push(0);
+    else deltaVals.push((pPct[i] - pPct[i-1]) / ((ws[i] - ws[i-1])) * 1e6);
+  }
+  const W0_idx = ws.findIndex(w => w >= params.W0);
+  
+  mainChart.data.labels = labels;
+  mainChart.data.datasets = [
+    { label: 'P(success) %', data: pPct, borderColor: '#00ff9d',
+      backgroundColor: 'rgba(0,255,157,0.1)', fill: true, tension: 0.3,
+      yAxisID: 'y', pointRadius: 0, borderWidth: 2 },
+    { label: 'Δ (×100万)', data: deltaVals, borderColor: '#00d8ff',
+      borderDash: [4, 3], yAxisID: 'y1', pointRadius: 0, borderWidth: 1.5, fill: false },
+    { label: 'NOW', data: pPct.map((v, i) => i === W0_idx ? v : null),
+      borderColor: '#ff00aa', backgroundColor: '#ff00aa',
+      pointRadius: 6, pointStyle: 'crossRot', showLine: false }
+  ];
+  mainChart.options.scales = {
+    x: { grid: { color: 'rgba(0,255,157,0.06)' },
+         ticks: { color: '#6a7873', font: { family: 'JetBrains Mono', size: 9 }, maxTicksLimit: 8 },
+         title: { display: true, text: 'Initial Wealth', color: '#6a7873', font: {size: 9} } },
+    y: { grid: { color: 'rgba(0,255,157,0.06)' },
+         ticks: { color: '#00ff9d', font: { family: 'JetBrains Mono', size: 9 } },
+         title: { display: true, text: 'P(success) %', color: '#00ff9d', font: {size: 9} },
+         max: 100 },
+    y1: { position: 'right', grid: { display: false },
+          ticks: { color: '#00d8ff', font: { family: 'JetBrains Mono', size: 9 } },
+          title: { display: true, text: 'Δ %pt/100万', color: '#00d8ff', font: {size: 9} } }
+  };
+  mainChart.update('none');
+}
+
+function drawVegaProfile(sigmas, pVals) {
+  const labels = sigmas.map(s => (s*100).toFixed(0) + "%");
+  const pPct = pVals.map(p => p * 100);
+  const currentIdx = sigmas.findIndex(s => s >= params.sigma);
+  
+  mainChart.data.labels = labels;
+  mainChart.data.datasets = [
+    { label: 'P(success) %', data: pPct, borderColor: '#ff3860',
+      backgroundColor: 'rgba(255,56,96,0.1)', fill: true, tension: 0.3,
+      pointRadius: 0, borderWidth: 2 },
+    { label: 'NOW', data: pPct.map((v, i) => i === currentIdx ? v : null),
+      borderColor: '#ff00aa', backgroundColor: '#ff00aa',
+      pointRadius: 6, pointStyle: 'crossRot', showLine: false }
+  ];
+  mainChart.options.scales = {
+    x: { grid: { color: 'rgba(255,56,96,0.06)' },
+         ticks: { color: '#6a7873', font: { family: 'JetBrains Mono', size: 9 } },
+         title: { display: true, text: 'Volatility σ', color: '#6a7873', font: {size: 9} } },
+    y: { grid: { color: 'rgba(255,56,96,0.06)' },
+         ticks: { color: '#ff3860', font: { family: 'JetBrains Mono', size: 9 } },
+         title: { display: true, text: 'P(success) %', color: '#ff3860', font: {size: 9} },
+         max: 100 }
+  };
+  delete mainChart.options.scales.y1;
+  mainChart.update('none');
+}
+
+function drawPathDist(percentiles, result) {
+  const T = params.T;
+  const labels = Array.from({length: T + 1}, (_, i) => i + "Y");
+  const colors = ['#ff3860', '#ffb648', '#00ff9d', '#00d8ff', '#ff00aa'];
+  const labelsP = ['5%ile', '25%ile', 'Median', '75%ile', '95%ile'];
+  
+  mainChart.data.labels = labels;
+  mainChart.data.datasets = result.map((arr, i) => ({
+    label: labelsP[i],
+    data: arr.map(v => v / 1e8),
+    borderColor: colors[i], borderWidth: i === 2 ? 2 : 1,
+    pointRadius: 0, fill: false, tension: 0.1
+  }));
+  mainChart.options.scales = {
+    x: { grid: { color: 'rgba(0,255,157,0.06)' },
+         ticks: { color: '#6a7873', font: { family: 'JetBrains Mono', size: 9 }, maxTicksLimit: 10 },
+         title: { display: true, text: 'Year', color: '#6a7873', font: {size: 9} } },
+    y: { type: 'logarithmic', grid: { color: 'rgba(0,255,157,0.06)' },
+         ticks: { color: '#6a7873', font: { family: 'JetBrains Mono', size: 9 },
+                  callback: (v) => v + '億' },
+         title: { display: true, text: 'Wealth (億)', color: '#6a7873', font: {size: 9} } }
+  };
+  delete mainChart.options.scales.y1;
+  mainChart.update('none');
+}
+
+// ============================================
+// UI UPDATES
+// ============================================
+function setZone(p, badge, tag, pctEl) {
+  let zone, label;
+  if (p >= 0.95) { zone = 'safe'; label = 'SAFE'; }
+  else if (p >= 0.85) { zone = 'warn'; label = 'CAUTION'; }
+  else { zone = 'danger'; label = 'DANGER'; }
+  
+  badge.textContent = label;
+  badge.className = 'badge';
+  badge.style.color = zone === 'safe' ? 'var(--green)' : zone === 'warn' ? 'var(--amber)' : 'var(--red)';
+  badge.style.borderColor = zone === 'safe' ? 'var(--green-dim)' : zone === 'warn' ? 'var(--amber-dim)' : 'var(--red-dim)';
+  
+  tag.textContent = zone === 'safe' ? '◆ SAFE ZONE — FIRE READY' : zone === 'warn' ? '◇ CAUTION ZONE — REVIEW' : '◈ DANGER ZONE — REJECT';
+  tag.className = 'zone-tag zone-' + zone;
+  pctEl.className = 'pct zone-' + zone;
+}
+
+function setGreekCard(id, valEl, value, formatFn) {
+  const card = document.getElementById(id);
+  card.classList.remove('positive', 'negative');
+  if (value > 0.001) card.classList.add('positive');
+  else if (value < -0.001) card.classList.add('negative');
+  valEl.textContent = formatFn(value);
+}
+
+async function updateZoneMap() {
+  if (!workerReady) return;
+  const zones = [
+    [1.0e8, '1億'], [1.5e8, '1.5億'], [2.0e8, '2億'], [2.5e8, '2.5億'],
+    [3.0e8, '3億'], [4.0e8, '4億'], [5.0e8, '5億'], [7.0e8, '7億'],
+  ];
+  const r = await workerCallLatest({ type: 'zonemap', zones, params, useGuardrails, fxVol: useFX ? fxVol : 0, cashAmount: getCashAmount() }, 'zonemap');
+  if (!r) return;
+  
+  let closestIdx = 0, minDiff = Infinity;
+  zones.forEach(([w], i) => {
+    const diff = Math.abs(w - params.W0);
+    if (diff < minDiff) { minDiff = diff; closestIdx = i; }
+  });
+  
+  const map = document.getElementById('zone-map');
+  map.innerHTML = '';
+  zones.forEach(([w, label], i) => {
+    const p = r.results[i];
+    const row = document.createElement('div');
+    row.className = 'zone-row' + (i === closestIdx ? ' current' : '');
+    row.innerHTML = `
+      <span class="asset-label">${label}</span>
+      <div class="bar-container"><div class="bar-fill" style="width:${(p*100).toFixed(1)}%"></div></div>
+      <span class="pct-label">${(p*100).toFixed(1)}%</span>
+    `;
+    map.appendChild(row);
+  });
+}
+
+function updateExamples(g) {
+  const ex1 = (g.p_W_plus_1000man - g.p) * 100;
+  document.getElementById('ex1').textContent = (ex1>=0?'+':'') + ex1.toFixed(2) + '%pt';
+  document.getElementById('ex1').className = 'a ' + (ex1 >= 0 ? 'up' : 'down');
+  
+  const ex2 = (g.p_sigma_plus_3pct - g.p) * 100;
+  document.getElementById('ex2').textContent = (ex2>=0?'+':'') + ex2.toFixed(2) + '%pt';
+  document.getElementById('ex2').className = 'a ' + (ex2 >= 0 ? 'up' : 'down');
+  
+  const ex3 = (g.p_C_plus_5man - g.p) * 100;
+  document.getElementById('ex3').textContent = (ex3>=0?'+':'') + ex3.toFixed(2) + '%pt';
+  document.getElementById('ex3').className = 'a ' + (ex3 >= 0 ? 'up' : 'down');
+  
+  if (g.delta > 1e-12) {
+    const hedgeW = -g.vega * 0.03 / g.delta;
+    document.getElementById('ex4').textContent = '+' + fmtAsset(hedgeW);
+    const dC_yen = 60000 * 12 / (1-0.20315);
+    const hedgeW2 = -g.kappa * dC_yen / g.delta;
+    document.getElementById('ex5').textContent = '+' + fmtAsset(hedgeW2);
+  } else {
+    document.getElementById('ex4').textContent = 'N/A';
+    document.getElementById('ex5').textContent = 'N/A';
+  }
+}
+
+async function updateHeatmap() {
+  if (!workerReady) return;
+  const muList = [0.06, 0.07, 0.08, 0.09, 0.10, 0.11];
+  const sigmaList = [0.10, 0.15, 0.17, 0.20, 0.25, 0.30];
+  
+  const r = await workerCallLatest({ type: 'heatmap', muList, sigmaList, params, useGuardrails, fxVol: useFX ? fxVol : 0, cashAmount: getCashAmount() }, 'heatmap');
+  if (!r) return;
+  
+  const heatmap = document.getElementById('heatmap');
+  heatmap.style.gridTemplateColumns = `repeat(${sigmaList.length + 1}, 1fr)`;
+  heatmap.innerHTML = '';
+  heatmap.innerHTML += '<div class="heatmap-cell header">μ＼σ</div>';
+  sigmaList.forEach(s => {
+    heatmap.innerHTML += `<div class="heatmap-cell header">${(s*100).toFixed(0)}%</div>`;
+  });
+  muList.forEach((mu, i) => {
+    heatmap.innerHTML += `<div class="heatmap-cell header">${(mu*100).toFixed(0)}%</div>`;
+    sigmaList.forEach((sig, j) => {
+      const p = r.grid[i][j];
+      let bg, color;
+      if (p >= 0.95) { bg = `rgba(0,255,157,${0.15 + p*0.4})`; color = '#00ff9d'; }
+      else if (p >= 0.85) { bg = `rgba(255,182,72,${0.15 + p*0.3})`; color = '#ffb648'; }
+      else if (p >= 0.50) { bg = `rgba(255,56,96,${0.15 + (1-p)*0.3})`; color = '#ff3860'; }
+      else { bg = `rgba(255,56,96,${0.5 + (1-p)*0.4})`; color = '#ff8090'; }
+      const isCurrent = Math.abs(mu - params.mu) < 0.005 && Math.abs(sig - params.sigma) < 0.01;
+      heatmap.innerHTML += `<div class="heatmap-cell${isCurrent ? ' current' : ''}" style="background:${bg};color:${color};">${(p*100).toFixed(0)}</div>`;
+    });
+  });
+}
+
+// ============================================
+// MAIN UPDATE
+// ============================================
+let updateTimer = null;
+function scheduleUpdate() {
+  if (updateTimer) clearTimeout(updateTimer);
+  updateTimer = setTimeout(update, 80);
+}
+
+async function update() {
+  if (!workerReady) return;
+  document.getElementById('status-dot').className = 'live-dot computing';
+  document.getElementById('status-text').textContent = 'COMPUTING...';
+  
+  const t0 = performance.now();
+  const r = await workerCallLatest({ type: 'compute', params, useGuardrails, fxVol: useFX ? fxVol : 0, cashAmount: getCashAmount() }, 'compute');
+  if (!r) return;
+  const computeMs = performance.now() - t0;
+  
+  const g = r.greeks;
+  lastGreeks = g;
+  
+  document.getElementById('success-pct').textContent = (g.p * 100).toFixed(2) + '%';
+  setZone(g.p, document.getElementById('zone-badge'), document.getElementById('zone-tag'), document.getElementById('success-pct'));
+  
+  setGreekCard('greek-delta', document.getElementById('delta-val'), g.delta * 1e6, fmtPct);
+  setGreekCard('greek-vega', document.getElementById('vega-val'), g.vega * 0.01, fmtPct);
+  setGreekCard('greek-rho', document.getElementById('rho-val'), g.rho * 0.01, fmtPct);
+  setGreekCard('greek-theta', document.getElementById('theta-val'), g.theta, fmtPct);
+  setGreekCard('greek-kappa', document.getElementById('kappa-val'), g.kappa * 1e6, fmtPct);
+  setGreekCard('greek-iota', document.getElementById('iota-val'), g.iota * 0.01, fmtPct);
+  setGreekCard('greek-gamma', document.getElementById('gamma-val'), g.gamma * 1e12, fmtPct);
+  setGreekCard('greek-vomma', document.getElementById('vomma-val'), g.vomma * (0.01*0.01), fmtPct);
+  setGreekCard('greek-charm', document.getElementById('charm-val'), g.charm * 1e6, fmtPct);
+  setGreekCard('greek-vanna', document.getElementById('vanna-val'), g.vanna * 1e6 * 0.01, fmtPct);
+  
+  updateExamples(g);
+  
+  // 副次更新（並列実行）
+  const subT0 = performance.now();
+  await Promise.all([
+    updateZoneMap(),
+    updateChart(),
+    updateHeatmap()
+  ]);
+  const subMs = performance.now() - subT0;
+  
+  updatePolymarketImpact();
+  
+  document.getElementById('status-dot').className = 'live-dot';
+  document.getElementById('status-text').textContent = `READY | Greeks: ${computeMs.toFixed(0)}ms / Sub: ${subMs.toFixed(0)}ms`;
+}
+
+// ============================================
+// POLYMARKET INTEGRATION (CORSプロキシ対応)
+// ============================================
+const POLY_API = 'https://gamma-api.polymarket.com';
+
+// 複数のCORSプロキシをフォールバック。Direct（プロキシなし）から順に試行
+const CORS_PROXIES = [
+  { name: 'Direct', wrap: (url) => url },
+  { name: 'corsproxy.io', wrap: (url) => 'https://corsproxy.io/?' + encodeURIComponent(url) },
+  { name: 'allorigins', wrap: (url) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url) },
+  { name: 'codetabs', wrap: (url) => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(url) },
+];
+
+let lastWorkingProxy = 0; // 直近成功したproxy index
+
+async function fetchWithCorsFallback(url) {
+  const sel = document.getElementById('poly-proxy');
+  const manualChoice = sel ? sel.value : 'auto';
+  
+  // 手動選択時は単一proxyのみ
+  if (manualChoice !== 'auto') {
+    const idx = parseInt(manualChoice);
+    const proxy = CORS_PROXIES[idx];
+    const t0 = performance.now();
+    const res = await fetch(proxy.wrap(url), { method: 'GET' });
+    if (!res.ok) throw new Error(`HTTP ${res.status} via ${proxy.name}`);
+    const data = await res.json();
+    return { data, proxyName: proxy.name, ms: performance.now() - t0 };
+  }
+  
+  // 自動：全proxyを並列発火し、最初に成功したものを採用 (Promise.any)
+  const t0 = performance.now();
+  const attempts = CORS_PROXIES.map((proxy, idx) => 
+    fetch(proxy.wrap(url), { method: 'GET' }).then(async (res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status} via ${proxy.name}`);
+      const data = await res.json();
+      lastWorkingProxy = idx;
+      return { data, proxyName: proxy.name, ms: performance.now() - t0 };
+    })
+  );
+  
+  try {
+    return await Promise.any(attempts);
+  } catch (aggError) {
+    // 全部失敗
+    throw new Error('All proxies failed: ' + aggError.errors.map(e => e.message).join(' / '));
+  }
+}
+
+async function searchPolymarket(query) {
+  const statusEl = document.getElementById('poly-status');
+  const resultsEl = document.getElementById('poly-results');
+  
+  statusEl.textContent = '⏳ Polymarket API 検索中...';
+  statusEl.className = 'poly-status';
+  resultsEl.innerHTML = '';
+  
+  try {
+    let events = [];
+    let proxyName, ms;
+    
+    if (query && query.trim()) {
+      // /public-search エンドポイントを使う（正しい全文検索）
+      // limit_per_type で events のみ多めに取得
+      const url = `${POLY_API}/public-search?q=${encodeURIComponent(query.trim())}&limit_per_type=15&events_status=active`;
+      const result = await fetchWithCorsFallback(url);
+      proxyName = result.proxyName;
+      ms = result.ms;
+      
+      // public-searchは {events: [...], markets: [...], profiles: [...]} 構造
+      // または直接配列の場合もあるので両対応
+      const data = result.data;
+      if (Array.isArray(data)) {
+        events = data;
+      } else if (data.events) {
+        events = data.events;
+      } else if (data.markets) {
+        // marketsしか返ってこない場合は、各marketからevent情報を取り出す（限定的）
+        events = data.markets.map(m => ({
+          id: m.id,
+          title: m.question,
+          slug: m.slug,
+          markets: [m],
+          volume24hr: m.volume24hr || m.volume || 0
+        }));
+      } else {
+        events = [];
+      }
+    } else {
+      // クエリ空 → 出来高上位の全イベント
+      const url = `${POLY_API}/events?active=true&closed=false&limit=15&order=volume24hr&ascending=false`;
+      const result = await fetchWithCorsFallback(url);
+      events = result.data;
+      proxyName = result.proxyName;
+      ms = result.ms;
+    }
+    
+    if (!events || events.length === 0) {
+      statusEl.textContent = `結果なし (${proxyName}, ${ms.toFixed(0)}ms)。別キーワードを試して`;
+      statusEl.className = 'poly-status error';
+      return;
+    }
+    
+    statusEl.textContent = `✓ ${events.length} 件取得 (${proxyName}, ${ms.toFixed(0)}ms)`;
+    statusEl.className = 'poly-status success';
+    
+    events.forEach(ev => {
+      const vol = ev.volume24hr || ev.volume || 0;
+      let volStr = '';
+      if (vol > 0) volStr = ' • $' + (vol > 1000 ? (vol/1000).toFixed(1) + 'K' : vol.toFixed(0));
+      
+      const polyUrl = ev.slug ? `https://polymarket.com/event/${ev.slug}` : 'https://polymarket.com/';
+      
+      // 全マーケットの (タイトル, Yes確率) を取り出す
+      const outcomes = (ev.markets || []).map(m => {
+        let yesProb = null;
+        try {
+          const prices = typeof m.outcomePrices === 'string'
+            ? JSON.parse(m.outcomePrices || '["0","0"]')
+            : m.outcomePrices || ["0", "0"];
+          yesProb = parseFloat(prices[0]);
+        } catch(e) { yesProb = null; }
+        return {
+          title: m.question || m.groupItemTitle || m.outcome || '(無題)',
+          yesProb,
+          marketId: m.id,
+          slug: m.slug
+        };
+      }).filter(o => o.yesProb !== null);
+      
+      // 確率降順
+      outcomes.sort((a,b) => (b.yesProb||0) - (a.yesProb||0));
+      
+      const isMulti = outcomes.length > 1;
+      
+      const div = document.createElement('div');
+      div.className = 'poly-event';
+      div.dataset.eventId = ev.id;
+      
+      // ヘッダ部分
+      let html = `
+        <div class="pe-title">${escapeHtml(ev.title || ev.question || '(無題)')}</div>
+        <div class="pe-meta">
+          <span class="pe-vol">${outcomes.length}件 outcome${volStr}</span>
+          <a href="${polyUrl}" target="_blank" rel="noopener noreferrer" class="pe-link" title="Polymarketで開く">↗</a>
+        </div>`;
+      
+      // 各outcomeを表示（multi-outcomeなら横並び全部、binaryなら1個）
+      if (outcomes.length > 0) {
+        html += `<div class="pe-outcomes">`;
+        outcomes.forEach((o, idx) => {
+          html += `
+            <div class="pe-outcome" data-outcome-idx="${idx}" data-yes-prob="${o.yesProb}">
+              <span class="pe-outcome-title">${escapeHtml(o.title.substring(0, 50))}${o.title.length > 50 ? '…' : ''}</span>
+              <span class="pe-outcome-prob">${(o.yesProb*100).toFixed(0)}%</span>
+            </div>`;
+        });
+        html += `</div>`;
+      }
+      
+      div.innerHTML = html;
+      
+      // リンクのクリックは選択イベントから除外
+      div.querySelector('.pe-link')?.addEventListener('click', (e) => e.stopPropagation());
+      
+      // 各outcomeのクリック → 選択
+      div.querySelectorAll('.pe-outcome').forEach((oel, idx) => {
+        oel.addEventListener('click', (e) => {
+          e.stopPropagation();
+          document.querySelectorAll('.pe-outcome').forEach(d => d.classList.remove('selected-outcome'));
+          document.querySelectorAll('.poly-event').forEach(d => d.classList.remove('selected'));
+          oel.classList.add('selected-outcome');
+          div.classList.add('selected');
+          const o = outcomes[idx];
+          selectedPolymarket = {
+            title: ev.title || ev.question,
+            outcomeTitle: o.title,
+            yesProb: o.yesProb,
+            eventId: ev.id,
+            slug: ev.slug,
+            url: polyUrl,
+            isMulti,
+            numOutcomes: outcomes.length,
+            surpriseLevel: 0  // 0=Fair, -2=Way under, -1=Under, 1=Over, 2=Way over
+          };
+          updatePolymarketImpact();
+        });
+      });
+      
+      resultsEl.appendChild(div);
+    });
+    
+  } catch (err) {
+    statusEl.innerHTML = '✗ 全プロキシで失敗: ' + escapeHtml(err.message) + 
+      '<br><span style="font-size:9px; color:var(--text-3);">file://から開いている場合、ローカルサーバー経由を推奨。Pythonなら<code style="color:var(--cyan)">python3 -m http.server</code>を実行</span>';
+    statusEl.className = 'poly-status error';
+  }
+}
+
+function escapeHtml(s) {
+  const div = document.createElement('div');
+  div.textContent = s;
+  return div.innerHTML;
+}
+
+// 選択中のシナリオ方向（user設定）
+let scenarioDirection = 'bearish'; // 'bullish' | 'bearish' | 'neutral'
+let scenarioMagnitude = 1.0;        // 0.5 | 1.0 | 2.0 (mild/standard/severe)
+
+// Surprise 5段階レベル定義
+const SURPRISE_LEVELS = {
+  '-2': { label: 'Way under', desc: '市場は大きく過大評価', surprise: -0.20, color: 'var(--cyan)' },
+  '-1': { label: 'Under',     desc: 'やや過大評価',         surprise: -0.08, color: 'var(--cyan-dim)' },
+   '0': { label: 'Fair',      desc: '市場を信じる',         surprise:  0.00, color: 'var(--text-2)' },
+   '1': { label: 'Over',      desc: 'やや過小評価',         surprise: +0.08, color: 'var(--amber-dim)' },
+   '2': { label: 'Way over',  desc: '市場は大きく過小評価', surprise: +0.20, color: 'var(--amber)' }
+};
+
+// Polymarket確率変化が FIRE の Greeks に与える影響をシミュレート
+// モデル: 5段階 surprise 選択
+//   surprise = SURPRISE_LEVELS[level].surprise  (定性的な5段階)
+//   impact = surprise × shock × Greek感応度
+// 解釈:
+//   "Fair"  → 市場を信じる → impact ゼロ
+//   "Over"  → 自分は「市場が過小評価している」と思う
+//   "Under" → 自分は「市場が過大評価している」と思う
+function updatePolymarketImpact() {
+  const impactEl = document.getElementById('poly-impact');
+  if (!selectedPolymarket || !lastGreeks || selectedPolymarket.yesProb === null) {
+    impactEl.style.display = 'none';
+    return;
+  }
+  
+  impactEl.style.display = 'block';
+  const marketProb = selectedPolymarket.yesProb;
+  const surpriseLevel = selectedPolymarket.surpriseLevel ?? 0;
+  const levelInfo = SURPRISE_LEVELS[surpriseLevel.toString()];
+  const surprise = levelInfo.surprise;
+  
+  // 自分の予想（暗黙的に逆算）
+  const impliedEstimate = Math.max(0.01, Math.min(0.99, marketProb + surprise));
+  
+  // === ショック幅 ===
+  const SHOCK_TABLE = {
+    bearish: { sigma: +0.10, mu: -0.03 },
+    bullish: { sigma: -0.05, mu: +0.02 },
+    neutral: { sigma:  0.00, mu:  0.00 }
+  };
+  const baseShock = SHOCK_TABLE[scenarioDirection];
+  const SIGMA_SHOCK = baseShock.sigma * scenarioMagnitude;
+  const MU_SHOCK = baseShock.mu * scenarioMagnitude;
+  
+  const expectedSigmaShift = surprise * SIGMA_SHOCK;
+  const expectedMuShift = surprise * MU_SHOCK;
+  
+  const dP_from_sigma = lastGreeks.vega * expectedSigmaShift;
+  const dP_from_mu = lastGreeks.rho * expectedMuShift;
+  const dP_total = dP_from_sigma + dP_from_mu;
+  
+  let hedgeYen = 0;
+  if (lastGreeks.delta > 1e-12) {
+    hedgeYen = -dP_total / lastGreeks.delta;
+  }
+  
+  const polyUrl = selectedPolymarket.url || (selectedPolymarket.slug ? `https://polymarket.com/event/${selectedPolymarket.slug}` : 'https://polymarket.com/');
+  
+  const displayTitle = selectedPolymarket.outcomeTitle && selectedPolymarket.isMulti
+    ? `${selectedPolymarket.outcomeTitle}`
+    : selectedPolymarket.title;
+  
+  const dirBtn = (key, label) => `
+    <button class="scn-btn ${scenarioDirection === key ? 'active' : ''}" data-dir="${key}">${label}</button>`;
+  const magBtn = (val, label) => `
+    <button class="scn-btn ${scenarioMagnitude === val ? 'active' : ''}" data-mag="${val}">${label}</button>`;
+  const surpBtn = (lv) => {
+    const info = SURPRISE_LEVELS[lv.toString()];
+    return `<button class="surp-btn ${surpriseLevel === parseInt(lv) ? 'active' : ''}" data-surp="${lv}" title="${info.desc}">${info.label}</button>`;
+  };
+  
+  impactEl.innerHTML = `
+    <div class="pi-title" style="display:flex; justify-content:space-between; align-items:center;">
+      <span>// IMPACT VIA GREEKS</span>
+      <a href="${polyUrl}" target="_blank" rel="noopener noreferrer" style="color:var(--magenta); text-decoration:none; font-size:9px; border:1px solid var(--magenta); padding:2px 6px;">OPEN ↗</a>
+    </div>
+    <div style="font-size:10px; color:var(--text-1); margin-bottom: 6px;">
+      ${selectedPolymarket.isMulti && selectedPolymarket.outcomeTitle ? 
+        `<div style="font-size:9px; color:var(--text-3);">${escapeHtml((selectedPolymarket.title||'').substring(0, 50))}</div>` : ''}
+      <div style="color:var(--cyan); font-weight:600;">"${escapeHtml(displayTitle.substring(0, 60))}${displayTitle.length > 60 ? '…' : ''}"</div>
+    </div>
+    
+    <!-- シナリオ方向 -->
+    <div class="scn-row"><span class="scn-label">この outcome は…</span></div>
+    <div class="scn-buttons">
+      ${dirBtn('bearish', '🔻 悪材料')}
+      ${dirBtn('bullish', '🔺 好材料')}
+      ${dirBtn('neutral', '⊙ 無関係')}
+    </div>
+    <div class="scn-row" style="margin-top:4px;"><span class="scn-label">ショック強度</span></div>
+    <div class="scn-buttons">
+      ${magBtn(0.5, 'Mild')}
+      ${magBtn(1.0, 'Std')}
+      ${magBtn(2.0, 'Severe')}
+    </div>
+    
+    <!-- 5段階 Surprise 選択 -->
+    <div style="margin-top:10px; padding:8px 10px; background:var(--bg-3); border-left:2px solid var(--magenta);">
+      <div style="font-size:9px; color:var(--text-2); letter-spacing:0.05em; margin-bottom:6px;">
+        // YOUR VIEW vs MARKET (${(marketProb*100).toFixed(0)}%)
+      </div>
+      <div class="surp-buttons">
+        ${surpBtn('-2')}
+        ${surpBtn('-1')}
+        ${surpBtn('0')}
+        ${surpBtn('1')}
+        ${surpBtn('2')}
+      </div>
+      <div style="margin-top:6px; padding-top:6px; border-top:1px dashed var(--line); font-size:9px;">
+        <div style="display:flex; justify-content:space-between; margin-bottom:2px;">
+          <span style="color:var(--text-1);">解釈</span>
+          <span style="color:${levelInfo.color}; font-weight:600;">${levelInfo.desc}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between;">
+          <span style="color:var(--text-2);">≒ あなたの予想</span>
+          <span style="color:var(--magenta); font-variant-numeric:tabular-nums;">${(impliedEstimate*100).toFixed(0)}% (Δ ${(surprise*100>=0?'+':'')}${(surprise*100).toFixed(0)}%pt)</span>
+        </div>
+      </div>
+    </div>
+    
+    <div class="pi-row" style="margin-top:6px;"><span class="label">期待 σ シフト</span><span class="val">${(expectedSigmaShift*100>=0?'+':'')}${(expectedSigmaShift*100).toFixed(2)}%</span></div>
+    <div class="pi-row"><span class="label">期待 μ シフト</span><span class="val">${(expectedMuShift*100>=0?'+':'')}${(expectedMuShift*100).toFixed(2)}%</span></div>
+    <div class="pi-row" style="border-top:1px dashed var(--line); padding-top: 6px; margin-top: 4px;">
+      <span class="label">σショック → 成功率</span><span class="val" style="color:${dP_from_sigma>=0?'var(--green)':'var(--red)'}">${(dP_from_sigma*100>=0?'+':'')}${(dP_from_sigma*100).toFixed(2)}%pt</span>
+    </div>
+    <div class="pi-row"><span class="label">μショック → 成功率</span><span class="val" style="color:${dP_from_mu>=0?'var(--green)':'var(--red)'}">${(dP_from_mu*100>=0?'+':'')}${(dP_from_mu*100).toFixed(2)}%pt</span></div>
+    <div class="pi-row" style="border-top:1px solid var(--line); padding-top: 6px; margin-top: 4px;">
+      <span class="label" style="font-weight:600;">合計 ΔP</span><span class="val" style="font-size:13px; color:${dP_total>=0?'var(--green)':'var(--red)'}">${(dP_total*100>=0?'+':'')}${(dP_total*100).toFixed(2)}%pt</span>
+    </div>
+    <div class="pi-row"><span class="label">Δで補う必要資産</span><span class="val">${hedgeYen >= 0 ? '+' : ''}${fmtAsset(hedgeYen)}</span></div>
+    <div class="pi-formula">
+      impact = surprise × shock × Greek | σ_shock=${(SIGMA_SHOCK*100>=0?'+':'')}${(SIGMA_SHOCK*100).toFixed(1)}%, μ_shock=${(MU_SHOCK*100>=0?'+':'')}${(MU_SHOCK*100).toFixed(1)}%
+    </div>
+    <div style="font-size:8px; color:var(--text-3); margin-top:4px; line-height:1.4;">
+      ⚠ 線形近似: 大きな乖離では Vomma が効くため精度低下。"Fair"なら市場を信じる→impactゼロ。
+    </div>
+  `;
+  
+  impactEl.querySelectorAll('.scn-btn[data-dir]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      scenarioDirection = btn.dataset.dir;
+      updatePolymarketImpact();
+    });
+  });
+  impactEl.querySelectorAll('.scn-btn[data-mag]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      scenarioMagnitude = parseFloat(btn.dataset.mag);
+      updatePolymarketImpact();
+    });
+  });
+  impactEl.querySelectorAll('.surp-btn[data-surp]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      selectedPolymarket.surpriseLevel = parseInt(btn.dataset.surp);
+      updatePolymarketImpact();
+    });
+  });
+}
+
+document.getElementById('poly-search-btn').addEventListener('click', () => {
+  const q = document.getElementById('poly-query').value.trim();
+  searchPolymarket(q);
+});
+document.getElementById('poly-query').addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    const q = e.target.value.trim();
+    searchPolymarket(q);
+  }
+});
+
+// ============================================
+// INIT
+// ============================================
+initChart();
+document.getElementById('sim-count').textContent = (10000).toLocaleString();
+
+// フォールバック：3秒以内にworkerReadyにならなければ強制update（readyイベント取りこぼし対策）
+setTimeout(() => {
+  if (!workerReady) {
+    console.warn('[FIRE Greeks] Worker ready signal not received within 3s. Forcing ready state.');
+    workerReady = true;
+    const wsEl = document.getElementById('worker-status');
+    if (wsEl) {
+      wsEl.textContent = 'FORCED';
+      wsEl.style.color = 'var(--amber)';
+    }
+    update();
+  }
+}, 3000);
+</script>
+
+</body>
+</html>
